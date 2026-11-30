@@ -615,7 +615,7 @@ header::after { right: 6px; top: 40px; width: 36px; height: 36px; box-shadow: -3
     '<circle cx="54" cy="138" r="9" fill="#FF8FB8" opacity=".6"/><circle cx="146" cy="138" r="9" fill="#FF8FB8" opacity=".6"/>' +
     '</svg>';
 
-  function blank() { return { v: 2, ticks: new Array(N).fill(null), day: null }; }
+  function blank() { return { v: 2, ticks: new Array(N).fill(null), day: null, history: [] }; }
 
   function load() {
     try {
@@ -630,7 +630,8 @@ header::after { right: 6px; top: 40px; width: 36px; height: 36px; box-shadow: -3
           return {
             v: 2,
             ticks: tk,
-            day: typeof s.day === 'string' ? s.day : null
+            day: typeof s.day === 'string' ? s.day : null,
+            history: Array.isArray(s.history) ? s.history.filter(function (h) { return h && typeof h.day === 'string'; }).slice(-90) : []
           };
         }
       }
@@ -649,7 +650,7 @@ header::after { right: 6px; top: 40px; width: 36px; height: 36px; box-shadow: -3
   function count() { return state.ticks.filter(function (t) { return t !== null; }).length; }
 
   function todayKey() {
-    var d = new Date();
+    var d = new Date(Date.now() - 4 * 3600 * 1000); // el día de trabajo empieza a las 4:00 a. m.
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   }
 
@@ -703,8 +704,34 @@ header::after { right: 6px; top: 40px; width: 36px; height: 36px; box-shadow: -3
     render();
   }
 
+  // Guarda un resumen del día antes de limpiar, para no perder el registro
+  function archiveDay() {
+    var c = count();
+    if (c === 0 || !state.day) return;
+    if (!Array.isArray(state.history)) state.history = [];
+    state.history.push({ day: state.day, hechas: c, casillas: N, total: c * PRICE });
+    state.history = state.history.slice(-90);
+  }
+
+  // Si ya es otro día, arranca uno nuevo solo (el anterior queda guardado en el resumen)
+  function rollDay() {
+    if (!(state.day && count() > 0 && state.day !== todayKey())) return false;
+    archiveDay();
+    state.ticks = new Array(N).fill(null);
+    state.day = null;
+    fresh = -1;
+    celebrate = false;
+    pending = null;
+    hideToast();
+    save();
+    return true;
+  }
+
   function resetAll() {
+    archiveDay();
+    var hist = state.history;
     state = blank();
+    state.history = hist || [];
     celebrate = false;
     hideToast();
     fresh = -1;
@@ -953,21 +980,23 @@ header::after { right: 6px; top: 40px; width: 36px; height: 36px; box-shadow: -3
 
   function playGatito() {
     try {
+      if (!soundOn) return;
       var a = new Audio(GATITO_AUDIO);
       var pr = a.play();
       if (pr && pr.catch) pr.catch(function () {});
     } catch (e) {}
   }
 
-  function showWelcome() {
+  function showWelcome(nuevoDia) {
+    if (document.getElementById('welcome-bg')) return;
     document.getElementById('welcome').innerHTML =
       '<div class="overlay" id="welcome-bg" role="dialog" aria-modal="true" aria-labelledby="welcome-t">' +
       '<div class="cele-card">' +
       '<div class="cele-face">' + faceSvg() +
       '<img src="cara.png" alt="" hidden onload="this.hidden=false;this.previousElementSibling.hidden=true">' +
       '</div>' +
-      '<h2 class="cele-title" id="welcome-t">Hola, Angie 💜</h2>' +
-      '<p class="cele-sub">Aquí llevas la cuenta de tus domis del día</p>' +
+      '<h2 class="cele-title" id="welcome-t">' + (nuevoDia ? '¡Buen día, Angie! 🌅' : 'Hola, Angie 💜') + '</h2>' +
+      '<p class="cele-sub">' + (nuevoDia ? 'Empezamos un día nuevo de domis' : 'Aquí llevas la cuenta de tus domis del día') + '</p>' +
       '<button type="button" class="btn primary" data-act="start-welcome">Toca para empezar 🐾</button>' +
       '</div></div>';
   }
@@ -1258,11 +1287,34 @@ header::after { right: 6px; top: 40px; width: 36px; height: 36px; box-shadow: -3
     if (e.target.id === 'less') removeSlot();
   });
 
+  // Al volver a la app después de un rato (o al día siguiente) se actualiza sola y suena el gatito otra vez
+  var AWAY_MS = 15 * 60 * 1000; // si estuvo fuera más de 15 minutos, vuelve a salir la bienvenida
+  var hiddenAt = 0, lastReturn = 0;
+
+  function onReturn() {
+    var now = Date.now();
+    if (now - lastReturn < 800) return;
+    lastReturn = now;
+    var away = hiddenAt ? now - hiddenAt : 0;
+    hiddenAt = 0;
+    var changed = rollDay();
+    if (changed || away > AWAY_MS) {
+      render();
+      showWelcome(changed);
+    }
+  }
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) hiddenAt = Date.now(); else onReturn();
+  });
+  window.addEventListener('pagehide', function () { hiddenAt = Date.now(); });
+  window.addEventListener('pageshow', function (e) { if (e.persisted) onReturn(); });
+
+  var rolled = rollDay();
   render();
   startSnow();
   if (soundOn) loadBuffers(); // deja listos los sonidos desde que abre la página
-  if (!welcomeSeen()) showWelcome();
-  else if (isBirthday() && !bdaySeen()) showBirthday();
+  showWelcome(rolled); // cada vez que abre la app: bienvenida y, al tocar, el gatito
 })();
 </script>
 </body>
