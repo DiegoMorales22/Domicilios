@@ -500,6 +500,39 @@ header::after { right: 6px; top: 40px; width: 36px; height: 36px; box-shadow: -3
   .xmas-tree .orn.new, .xmas-tree .star.on { animation: none; }
 }
 .welcome-date { margin: 4px 0 2px; font-weight: 600; font-size: 18px; color: var(--teal); }
+.days-card {
+  width: 100%;
+  max-width: 440px;
+  max-height: 100%;
+  overflow-y: auto;
+  padding: 16px 16px 18px;
+  background: var(--surface);
+  border: 3px solid var(--spot);
+  border-radius: 26px;
+  box-shadow: 0 18px 50px rgba(43, 27, 74, .45);
+  animation: pop .35s cubic-bezier(.2, 1.4, .4, 1) both;
+}
+.days-head, .month-nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.days-head h2 { margin: 0; font-family: 'Pacifico', 'Brush Script MT', cursive; font-weight: 400; font-size: 30px; color: var(--spot); }
+.month-nav { margin: 10px 0 12px; }
+.month-nav strong { font-size: 20px; font-weight: 600; }
+.month-sum { display: grid; grid-template-columns: 1fr 1.5fr 1fr; gap: 8px; margin-bottom: 6px; }
+.month-sum div { padding: 10px 6px; text-align: center; background: var(--surface-done); border-radius: 16px; }
+.month-sum b { display: block; font-size: 22px; line-height: 1.15; font-variant-numeric: tabular-nums; color: var(--spot-deep); }
+.month-sum span { font-size: 13px; color: var(--muted); }
+.month-avg { margin: 8px 2px 10px; font-size: 14px; color: var(--muted); text-align: center; }
+.day-list { list-style: none; margin: 0 0 14px; padding: 0; }
+.day-list li { display: grid; grid-template-columns: 74px 1fr auto; align-items: center; gap: 10px; padding: 9px 2px; border-top: 1px solid var(--line); }
+.day-list .d { font-weight: 600; font-size: 15px; }
+.day-list .d small { display: block; font-weight: 500; font-size: 12px; color: var(--teal); }
+.day-list .bar { height: 10px; background: var(--surface-done); border-radius: 999px; overflow: hidden; }
+.day-list .bar i { display: block; height: 100%; background: var(--spot); border-radius: 999px; }
+.day-list .t { text-align: right; font-size: 14px; line-height: 1.25; }
+.day-list .t b { display: block; font-size: 16px; color: var(--teal); }
+.day-empty { margin: 18px 4px; text-align: center; color: var(--muted); }
+.days-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.sound-btn.days-btn { left: 0; right: auto; }
+.days-open { width: 100%; margin-top: 12px; }
 [hidden] { display: none !important; }
 </style>
 </head>
@@ -519,12 +552,14 @@ header::after { right: 6px; top: 40px; width: 36px; height: 36px; box-shadow: -3
     <button class="btn" id="undo" type="button">Deshacer el último</button>
     <button class="btn danger" id="reset" type="button">Empezar de nuevo</button>
   </div>
+  <button class="btn days-open" type="button" data-act="open-days">📅 Mis días y total del mes</button>
   <div id="confirm" aria-live="polite"></div>
   <div id="notes" aria-live="polite"></div>
   <p class="love"><span class="e" aria-hidden="true">🐼</span> Te amo mi oso <span class="e" aria-hidden="true">🦥</span></p>
   <div id="cele"></div>
   <div id="bday"></div>
   <div id="welcome"></div>
+  <div id="days"></div>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
   <div id="snow" class="snow" aria-hidden="true"></div>
   <div id="coins" class="coin-layer" aria-hidden="true"></div>
@@ -618,7 +653,7 @@ header::after { right: 6px; top: 40px; width: 36px; height: 36px; box-shadow: -3
 
   function blank() { return { v: 2, ticks: new Array(N).fill(null), day: null, history: [] }; }
 
-  function load() {
+  function load(strict) {
     try {
       var raw = localStorage.getItem(KEY);
       if (raw) {
@@ -632,12 +667,12 @@ header::after { right: 6px; top: 40px; width: 36px; height: 36px; box-shadow: -3
             v: 2,
             ticks: tk,
             day: typeof s.day === 'string' ? s.day : null,
-            history: Array.isArray(s.history) ? s.history.filter(function (h) { return h && typeof h.day === 'string'; }).slice(-90) : []
+            history: Array.isArray(s.history) ? s.history.filter(function (h) { return h && typeof h.day === 'string'; }).slice(-400) : []
           };
         }
       }
-    } catch (e) { storageOk = false; }
-    return blank();
+    } catch (e) { if (!strict) storageOk = false; }
+    return strict ? null : blank();
   }
 
   function save() {
@@ -711,7 +746,7 @@ header::after { right: 6px; top: 40px; width: 36px; height: 36px; box-shadow: -3
     if (c === 0 || !state.day) return;
     if (!Array.isArray(state.history)) state.history = [];
     state.history.push({ day: state.day, hechas: c, casillas: N, total: c * PRICE });
-    state.history = state.history.slice(-90);
+    state.history = state.history.slice(-400);
   }
 
   // Si ya es otro día, arranca uno nuevo solo (el anterior queda guardado en el resumen)
@@ -1185,6 +1220,7 @@ header::after { right: 6px; top: 40px; width: 36px; height: 36px; box-shadow: -3
     head.className = (all ? 'all-done' : '') + (isXmas() ? ' xmas' : '');
     head.innerHTML =
       '<button type="button" class="sound-btn" data-act="toggle-sound" aria-label="' + (soundOn ? 'Silenciar sonidos' : 'Activar sonidos') + '">' + (soundOn ? '🔔' : '🔇') + '</button>' +
+      '<button type="button" class="sound-btn days-btn" data-act="open-days" aria-label="Mis días">📅</button>' +
       (isBirthday() ? '<button type="button" class="bday-line" data-act="open-bday">' + specialDay().banner + '</button>' : '') +
       '<h1 class="brand">' + (isXmas() ? '<span class="brand-in">Domis' + hatSvg() + '</span>' : 'Domis') + '</h1>' +
       '<p class="owner">Angie Acuña</p>' +
@@ -1257,6 +1293,7 @@ header::after { right: 6px; top: 40px; width: 36px; height: 36px; box-shadow: -3
   document.addEventListener('pointerdown', function () { if (soundOn) loadBuffers(); }, { passive: true });
 
   document.addEventListener('click', function (e) {
+    refreshFromStorage();
     if (soundOn) loadBuffers();
     var btn = e.target.closest('button');
     if (btn && !btn.classList.contains('tile') && !btn.disabled) {
@@ -1265,6 +1302,7 @@ header::after { right: 6px; top: 40px; width: 36px; height: 36px; box-shadow: -3
         sfx(btn.id === 'more' ? 'add' : (btn.id === 'less' || a0 === 'do-undo' || a0 === 'do-reset') ? 'remove' : 'tap');
       }
     }
+    if (e.target.id === 'days-bg') { closeDays(); return; }
     if (e.target.id === 'bday-bg') { closeBirthday(); return; }
     if (e.target.id === 'cele-bg') { celebrate = false; render(); return; }
     var tile = e.target.closest('.tile');
@@ -1281,6 +1319,12 @@ header::after { right: 6px; top: 40px; width: 36px; height: 36px; box-shadow: -3
       else if (a === 'open-bday') showBirthday();
       else if (a === 'start-welcome') startWelcome();
       else if (a === 'toggle-sound') toggleSound();
+      else if (a === 'open-days') { viewMonth = ''; showDays(); }
+      else if (a === 'close-days') closeDays();
+      else if (a === 'prev-month') showDays(monthStep(viewMonth, -1));
+      else if (a === 'next-month') showDays(monthStep(viewMonth, 1));
+      else if (a === 'copy-days') copyDays();
+      else if (a === 'wa-days') shareDays();
       return;
     }
     if (e.target.id === 'undo' && count() > 0) { pending = 'undo'; render(); }
@@ -1288,6 +1332,125 @@ header::after { right: 6px; top: 40px; width: 36px; height: 36px; box-shadow: -3
     if (e.target.id === 'more') addSlot();
     if (e.target.id === 'less') removeSlot();
   });
+
+  // ---- Mis días: resumen por mes
+  var MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+  var MESES_C = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  var DIAS_C = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+  var viewMonth = '';
+
+  // Une el historial guardado con lo que lleva hoy; si un día tiene varios registros, los suma
+  function dayRows() {
+    var map = {};
+    function add(day, hechas, casillas, total, live) {
+      var m = map[day] || (map[day] = { day: day, hechas: 0, casillas: 0, total: 0, live: false });
+      m.hechas += hechas; m.total += total; m.casillas = Math.max(m.casillas, casillas); if (live) m.live = true;
+    }
+    (state.history || []).forEach(function (h) { add(h.day, +h.hechas || 0, +h.casillas || 0, +h.total || 0, false); });
+    if (state.day && count() > 0) add(state.day, count(), N, count() * PRICE, state.day === todayKey());
+    return Object.keys(map).sort().map(function (k) { return map[k]; });
+  }
+
+  function dayLabel(key) {
+    var d = keyToDate(key);
+    return DIAS_C[d.getDay()] + ' ' + d.getDate() + ' ' + MESES_C[d.getMonth()];
+  }
+
+  function monthLabel(mk) { var p = mk.split('-'); return MESES[+p[1] - 1] + ' ' + p[0]; }
+
+  function monthStep(mk, delta) {
+    var p = mk.split('-'), d = new Date(+p[0], +p[1] - 1 + delta, 1);
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+  }
+
+  function monthData(mk) {
+    var rows = dayRows().filter(function (r) { return r.day.slice(0, 7) === mk; });
+    var hechas = 0, total = 0;
+    rows.forEach(function (r) { hechas += r.hechas; total += r.total; });
+    return { rows: rows, hechas: hechas, total: total, dias: rows.length };
+  }
+
+  function summaryText(mk) {
+    var md = monthData(mk);
+    var t = 'Domis Angie Acuña - ' + monthLabel(mk) + '\n' +
+      'Domis: ' + md.hechas + ' | Total: ' + money(md.total) + ' | Días: ' + md.dias + '\n';
+    md.rows.slice().reverse().forEach(function (r) {
+      t += dayLabel(r.day) + ': ' + r.hechas + ' domis, ' + money(r.total) + (r.live ? ' (hoy, en curso)' : '') + '\n';
+    });
+    return t;
+  }
+
+  function showDays(mk) {
+    var cur = todayKey().slice(0, 7);
+    viewMonth = mk || viewMonth || cur;
+    var rows = dayRows();
+    var min = rows.length ? rows[0].day.slice(0, 7) : cur;
+    if (min > cur) min = cur;
+    if (viewMonth > cur) viewMonth = cur;
+    if (viewMonth < min) viewMonth = min;
+    var md = monthData(viewMonth);
+    var list = '';
+    md.rows.slice().reverse().forEach(function (r) {
+      var pct = r.casillas ? Math.min(100, Math.round(r.hechas * 100 / r.casillas)) : 0;
+      list += '<li><span class="d">' + dayLabel(r.day) + (r.live ? '<small>Hoy</small>' : '') + '</span>' +
+        '<span class="bar"><i style="width:' + pct + '%"></i></span>' +
+        '<span class="t"><b>' + money(r.total) + '</b>' + r.hechas + (r.hechas === 1 ? ' domi' : ' domis') + '</span></li>';
+    });
+    document.getElementById('days').innerHTML =
+      '<div class="overlay" id="days-bg" role="dialog" aria-modal="true" aria-labelledby="days-t"><div class="days-card">' +
+      '<div class="days-head"><h2 id="days-t">Mis días</h2><button type="button" class="round" data-act="close-days" aria-label="Cerrar">&#10005;</button></div>' +
+      '<div class="month-nav"><button type="button" class="round" data-act="prev-month" aria-label="Mes anterior"' + (viewMonth <= min ? ' disabled' : '') + '>&lsaquo;</button>' +
+      '<strong>' + monthLabel(viewMonth) + '</strong>' +
+      '<button type="button" class="round" data-act="next-month" aria-label="Mes siguiente"' + (viewMonth >= cur ? ' disabled' : '') + '>&rsaquo;</button></div>' +
+      '<div class="month-sum"><div><b>' + md.hechas + '</b><span>Domis</span></div><div><b>' + money(md.total) + '</b><span>Total del mes</span></div><div><b>' + md.dias + '</b><span>Días</span></div></div>' +
+      (md.dias ? '<p class="month-avg">Promedio: ' + (Math.round(md.hechas * 10 / md.dias) / 10).toString().replace('.', ',') + ' domis y ' + money(Math.round(md.total / md.dias)) + ' por día</p>' +
+        '<ul class="day-list">' + list + '</ul>'
+        : '<p class="day-empty">Todavía no hay domis en este mes 🌱</p>') +
+      '<div class="days-actions"><button type="button" class="btn" data-act="copy-days">Copiar resumen</button>' +
+      '<button type="button" class="btn primary" data-act="wa-days">Enviar por WhatsApp</button></div>' +
+      '</div></div>';
+  }
+
+  function closeDays() { document.getElementById('days').innerHTML = ''; }
+
+  function copyDays() {
+    var text = summaryText(viewMonth || todayKey().slice(0, 7));
+    function ok() { showToast('Resumen copiado ✅'); }
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(text).then(ok, fallback); return; }
+    } catch (e) {}
+    fallback();
+    function fallback() {
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); ok();
+      } catch (e) { showToast('No se pudo copiar'); }
+    }
+  }
+
+  function shareDays() {
+    var text = summaryText(viewMonth || todayKey().slice(0, 7));
+    window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank');
+  }
+
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && document.getElementById('days-bg')) closeDays(); });
+
+  // Lo guardado en el celular manda: antes de cada toque y al volver a la app se relee, para que una copia
+  // vieja de la página (o una pestaña dormida) nunca pise lo que ya lleva tachado.
+  function refreshFromStorage() {
+    var s2 = load(true);
+    if (!s2) return;
+    state = s2;
+    N = state.ticks.length;
+  }
+
+  window.addEventListener('storage', function (e) {
+    if (e.key === KEY) { refreshFromStorage(); render(); }
+  });
+
+  // Pide al navegador que no borre los datos del sitio por falta de espacio
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
 
   // Al volver a la app después de un rato (o al día siguiente) se actualiza sola y suena el gatito otra vez
   var AWAY_MS = 15 * 60 * 1000; // si estuvo fuera más de 15 minutos, vuelve a salir la bienvenida
@@ -1299,6 +1462,7 @@ header::after { right: 6px; top: 40px; width: 36px; height: 36px; box-shadow: -3
     lastReturn = now;
     var away = hiddenAt ? now - hiddenAt : 0;
     hiddenAt = 0;
+    refreshFromStorage();
     var changed = rollDay();
     if (changed || away > AWAY_MS) {
       render();
