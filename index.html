@@ -499,6 +499,7 @@ header::after { right: 6px; top: 40px; width: 36px; height: 36px; box-shadow: -3
   .snow { display: none; }
   .xmas-tree .orn.new, .xmas-tree .star.on { animation: none; }
 }
+.welcome-date { margin: 4px 0 2px; font-weight: 600; font-size: 18px; color: var(--teal); }
 [hidden] { display: none !important; }
 </style>
 </head>
@@ -996,6 +997,7 @@ header::after { right: 6px; top: 40px; width: 36px; height: 36px; box-shadow: -3
       '<img src="cara.png" alt="" hidden onload="this.hidden=false;this.previousElementSibling.hidden=true">' +
       '</div>' +
       '<h2 class="cele-title" id="welcome-t">' + (nuevoDia ? '¡Buen día, Angie! 🌅' : 'Hola, Angie 💜') + '</h2>' +
+      '<p class="welcome-date">📅 ' + longDate(new Date()) + '</p>' +
       '<p class="cele-sub">' + (nuevoDia ? 'Empezamos un día nuevo de domis' : 'Aquí llevas la cuenta de tus domis del día') + '</p>' +
       '<button type="button" class="btn primary" data-act="start-welcome">Toca para empezar 🐾</button>' +
       '</div></div>';
