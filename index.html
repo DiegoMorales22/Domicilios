@@ -533,6 +533,34 @@ header::after { right: 6px; top: 40px; width: 36px; height: 36px; box-shadow: -3
 .days-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .sound-btn.days-btn { left: 0; right: auto; }
 .days-open { width: 100%; margin-top: 12px; }
+.cell { position: relative; }
+.cell > .tile { width: 100%; }
+.cell .sticker { width: 66px; height: 66px; margin-top: -42px; }
+.ext {
+  position: absolute;
+  right: 7px;
+  bottom: 7px;
+  z-index: 2;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  background: #fff;
+  border: 2px solid #E3B8B4;
+  border-radius: 50%;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.ext i { display: block; width: 16px; height: 16px; border-radius: 50%; border: 2px solid #E3B8B4; background: transparent; }
+.ext.on { border-color: #D8352F; box-shadow: 0 0 0 3px rgba(216, 53, 47, .22); }
+.ext.on i { background: #D8352F; border-color: #D8352F; }
+.ext:focus-visible { outline: 3px solid var(--spot); outline-offset: 3px; }
+.ext-line { margin: 8px 0 0; font-size: 16px; color: var(--ink); }
+.ext-line b { font-size: 18px; color: #D8352F; }
+.ext-line small { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); }
+.cele-ext { display: block; margin-top: 6px; font-size: 18px; font-weight: 600; color: #D8352F; }
+.month-ext { margin: 0 2px 10px; text-align: center; font-size: 15px; font-weight: 600; color: #D8352F; }
 [hidden] { display: none !important; }
 </style>
 </head>
@@ -651,7 +679,13 @@ header::after { right: 6px; top: 40px; width: 36px; height: 36px; box-shadow: -3
     '<circle cx="54" cy="138" r="9" fill="#FF8FB8" opacity=".6"/><circle cx="146" cy="138" r="9" fill="#FF8FB8" opacity=".6"/>' +
     '</svg>';
 
-  function blank() { return { v: 2, ticks: new Array(N).fill(null), day: null, history: [] }; }
+  function normExt(arr, n) {
+    var e = Array.isArray(arr) ? arr.slice(0, n).map(function (v) { return v === true; }) : [];
+    while (e.length < n) e.push(false);
+    return e;
+  }
+
+  function blank() { return { v: 2, ticks: new Array(N).fill(null), ext: new Array(N).fill(false), day: null, history: [] }; }
 
   function load(strict) {
     try {
@@ -666,6 +700,7 @@ header::after { right: 6px; top: 40px; width: 36px; height: 36px; box-shadow: -3
           return {
             v: 2,
             ticks: tk,
+            ext: normExt(s.ext, tk.length),
             day: typeof s.day === 'string' ? s.day : null,
             history: Array.isArray(s.history) ? s.history.filter(function (h) { return h && typeof h.day === 'string'; }).slice(-400) : []
           };
@@ -681,6 +716,13 @@ header::after { right: 6px; top: 40px; width: 36px; height: 36px; box-shadow: -3
     } catch (e) {
       storageOk = false;
     }
+  }
+
+  // Cuántos de los domis hechos están marcados en rojo (de otra empresa)
+  function extCount() {
+    var e = state.ext || [], n = 0;
+    state.ticks.forEach(function (t, i) { if (t !== null && e[i]) n++; });
+    return n;
   }
 
   function count() { return state.ticks.filter(function (t) { return t !== null; }).length; }
@@ -716,6 +758,7 @@ header::after { right: 6px; top: 40px; width: 36px; height: 36px; box-shadow: -3
   function tick(i) {
     if (state.ticks[i] !== null) return; // las ya tachadas no se tocan
     state.ticks[i] = Date.now();
+    state.ext[i] = false;
     if (!state.day) state.day = todayKey();
     fresh = i;
     pending = null;
@@ -730,7 +773,7 @@ header::after { right: 6px; top: 40px; width: 36px; height: 36px; box-shadow: -3
 
   function undoLast() {
     var i = lastIndex();
-    if (i >= 0) state.ticks[i] = null;
+    if (i >= 0) { state.ticks[i] = null; state.ext[i] = false; }
     if (count() === 0) state.day = null;
     celebrate = false;
     hideToast();
@@ -740,12 +783,20 @@ header::after { right: 6px; top: 40px; width: 36px; height: 36px; box-shadow: -3
     render();
   }
 
+  // Marca o desmarca un domi hecho como "de otra empresa" (punto rojo)
+  function toggleExt(i) {
+    if (!(i >= 0 && i < N) || state.ticks[i] === null) return;
+    state.ext[i] = !state.ext[i];
+    save();
+    render();
+  }
+
   // Guarda un resumen del día antes de limpiar, para no perder el registro
   function archiveDay() {
     var c = count();
     if (c === 0 || !state.day) return;
     if (!Array.isArray(state.history)) state.history = [];
-    state.history.push({ day: state.day, hechas: c, casillas: N, total: c * PRICE });
+    state.history.push({ day: state.day, hechas: c, casillas: N, total: c * PRICE, fuera: extCount() });
     state.history = state.history.slice(-400);
   }
 
@@ -754,6 +805,7 @@ header::after { right: 6px; top: 40px; width: 36px; height: 36px; box-shadow: -3
     if (!(state.day && count() > 0 && state.day !== todayKey())) return false;
     archiveDay();
     state.ticks = new Array(N).fill(null);
+    state.ext = new Array(N).fill(false);
     state.day = null;
     fresh = -1;
     celebrate = false;
@@ -1171,6 +1223,7 @@ header::after { right: 6px; top: 40px; width: 36px; height: 36px; box-shadow: -3
   function addSlot() {
     if (N >= MAX_N) return;
     state.ticks.push(null);
+    state.ext.push(false);
     N = state.ticks.length;
     celebrate = false;
     hideToast();
@@ -1186,6 +1239,7 @@ header::after { right: 6px; top: 40px; width: 36px; height: 36px; box-shadow: -3
     var i = state.ticks.lastIndexOf(null);
     if (i < 0) return;
     state.ticks.splice(i, 1);
+    state.ext.splice(i, 1);
     N = state.ticks.length;
     fresh = -1;
     celebrate = false;
@@ -1230,19 +1284,24 @@ header::after { right: 6px; top: 40px; width: 36px; height: 36px; box-shadow: -3
       '<p class="day">' + (state.day ? longDate(keyToDate(state.day)) : longDate(new Date())) + '</p>' +
       '<div class="count"><span class="n">' + c + '</span><span class="of">de ' + N + '</span></div>' +
       '<p class="money"><span class="lbl">' + (all ? 'Total del día' : 'Llevas') + '</span><strong>' + money(c * PRICE) + '</strong><span class="max">de ' + money(N * PRICE) + '</span></p>' +
-      '<p class="status">' + (all ? '¡Lo lograste, Angie! 💜 Los ' + N + ' domis hechos' : (c === 0 ? 'Toca cada casilla al terminar un domi' : (N - c === 1 ? 'Falta 1' : 'Faltan ' + (N - c)))) + '</p>' + (isXmas() ? treeHtml(c) : '');
+      '<p class="status">' + (all ? '¡Lo lograste, Angie! 💜 Los ' + N + ' domis hechos' : (c === 0 ? 'Toca cada casilla al terminar un domi' : (N - c === 1 ? 'Falta 1' : 'Faltan ' + (N - c)))) + '</p>' +
+      (c > 0 ? '<p class="ext-line">🔴 Otra empresa: <b>' + extCount() + '</b>' + (extCount() === 0 ? '<small>Toca el círculo de una casilla hecha para marcarla</small>' : '') + '</p>' : '') +
+      (isXmas() ? treeHtml(c) : '');
 
     var html = '';
     for (var i = 0; i < N; i++) {
       var ts = state.ticks[i];
       var done = ts !== null;
-      html += '<button type="button" class="tile' + (done ? ' done' : '') + (i === fresh ? ' fresh' : '') + '" data-i="' + i + '"' +
+      html += '<div class="cell"><button type="button" class="tile' + (done ? ' done' : '') + (i === fresh ? ' fresh' : '') + '" data-i="' + i + '"' +
         (done ? ' disabled' : '') +
         ' aria-label="Domi ' + (i + 1) + (done ? ', hecho a las ' + fmtTime(ts) : ', pendiente') + '">' +
         '<span class="num">' + (i + 1) + '</span>' +
         '<span class="meta">' + (done ? '💜 ' + fmtTime(ts) : 'Pendiente') + '</span>' +
         (done ? stickerSvg() : '') +
-        '</button>';
+        '</button>' +
+        (done ? '<button type="button" class="ext' + (state.ext[i] ? ' on' : '') + '" data-act="toggle-ext" data-i="' + i + '" aria-pressed="' + (state.ext[i] ? 'true' : 'false') +
+          '" aria-label="Domi ' + (i + 1) + ': ' + (state.ext[i] ? 'quitar la marca de otra empresa' : 'marcar como de otra empresa') + '"><i></i></button>' : '') +
+        '</div>';
     }
     document.getElementById('grid').innerHTML = html;
 
@@ -1284,7 +1343,7 @@ header::after { right: 6px; top: 40px; width: 36px; height: 36px; box-shadow: -3
         '<img src="cara.png" alt="" hidden onload="this.hidden=false;this.previousElementSibling.hidden=true">' +
         '</div>' +
         '<h2 class="cele-title" id="cele-t">¡Lo lograste, Angie!</h2>' +
-        '<p class="cele-sub">' + N + ' domis hechos 💜<strong class="cele-total">' + money(N * PRICE) + '</strong></p>' +
+        '<p class="cele-sub">' + N + ' domis hechos 💜<strong class="cele-total">' + money(N * PRICE) + '</strong>' + (extCount() ? '<span class="cele-ext">🔴 ' + extCount() + (extCount() === 1 ? ' domi' : ' domis') + ' de otra empresa</span>' : '') + '</p>' +
         '<button type="button" class="btn primary" data-act="close-cele">¡Gracias!</button>' +
         '</div></div>';
     } else {
@@ -1327,6 +1386,7 @@ header::after { right: 6px; top: 40px; width: 36px; height: 36px; box-shadow: -3
       else if (a === 'prev-month') showDays(monthStep(viewMonth, -1));
       else if (a === 'next-month') showDays(monthStep(viewMonth, 1));
       else if (a === 'copy-days') copyDays();
+      else if (a === 'toggle-ext') toggleExt(+act.getAttribute('data-i'));
       else if (a === 'wa-days') shareDays();
       return;
     }
@@ -1345,12 +1405,12 @@ header::after { right: 6px; top: 40px; width: 36px; height: 36px; box-shadow: -3
   // Une el historial guardado con lo que lleva hoy; si un día tiene varios registros, los suma
   function dayRows() {
     var map = {};
-    function add(day, hechas, casillas, total, live) {
-      var m = map[day] || (map[day] = { day: day, hechas: 0, casillas: 0, total: 0, live: false });
-      m.hechas += hechas; m.total += total; m.casillas = Math.max(m.casillas, casillas); if (live) m.live = true;
+    function add(day, hechas, casillas, total, live, fuera) {
+      var m = map[day] || (map[day] = { day: day, hechas: 0, casillas: 0, total: 0, fuera: 0, live: false });
+      m.hechas += hechas; m.total += total; m.fuera += fuera || 0; m.casillas = Math.max(m.casillas, casillas); if (live) m.live = true;
     }
-    (state.history || []).forEach(function (h) { add(h.day, +h.hechas || 0, +h.casillas || 0, +h.total || 0, false); });
-    if (state.day && count() > 0) add(state.day, count(), N, count() * PRICE, state.day === todayKey());
+    (state.history || []).forEach(function (h) { add(h.day, +h.hechas || 0, +h.casillas || 0, +h.total || 0, false, +h.fuera || 0); });
+    if (state.day && count() > 0) add(state.day, count(), N, count() * PRICE, state.day === todayKey(), extCount());
     return Object.keys(map).sort().map(function (k) { return map[k]; });
   }
 
@@ -1368,17 +1428,18 @@ header::after { right: 6px; top: 40px; width: 36px; height: 36px; box-shadow: -3
 
   function monthData(mk) {
     var rows = dayRows().filter(function (r) { return r.day.slice(0, 7) === mk; });
-    var hechas = 0, total = 0;
-    rows.forEach(function (r) { hechas += r.hechas; total += r.total; });
-    return { rows: rows, hechas: hechas, total: total, dias: rows.length };
+    var hechas = 0, total = 0, fuera = 0;
+    rows.forEach(function (r) { hechas += r.hechas; total += r.total; fuera += r.fuera; });
+    return { rows: rows, hechas: hechas, total: total, fuera: fuera, dias: rows.length };
   }
 
   function summaryText(mk) {
     var md = monthData(mk);
     var t = 'Domis Angie Acuña - ' + monthLabel(mk) + '\n' +
-      'Domis: ' + md.hechas + ' | Total: ' + money(md.total) + ' | Días: ' + md.dias + '\n';
+      'Domis: ' + md.hechas + ' | Total: ' + money(md.total) + ' | Días: ' + md.dias + '\n' +
+      (md.fuera ? 'De otra empresa: ' + md.fuera + '\n' : '');
     md.rows.slice().reverse().forEach(function (r) {
-      t += dayLabel(r.day) + ': ' + r.hechas + ' domis, ' + money(r.total) + (r.live ? ' (hoy, en curso)' : '') + '\n';
+      t += dayLabel(r.day) + ': ' + r.hechas + ' domis, ' + money(r.total) + (r.fuera ? ' (otra empresa: ' + r.fuera + ')' : '') + (r.live ? ' (hoy, en curso)' : '') + '\n';
     });
     return t;
   }
@@ -1397,7 +1458,7 @@ header::after { right: 6px; top: 40px; width: 36px; height: 36px; box-shadow: -3
       var pct = r.casillas ? Math.min(100, Math.round(r.hechas * 100 / r.casillas)) : 0;
       list += '<li><span class="d">' + dayLabel(r.day) + (r.live ? '<small>Hoy</small>' : '') + '</span>' +
         '<span class="bar"><i style="width:' + pct + '%"></i></span>' +
-        '<span class="t"><b>' + money(r.total) + '</b>' + r.hechas + (r.hechas === 1 ? ' domi' : ' domis') + '</span></li>';
+        '<span class="t"><b>' + money(r.total) + '</b>' + r.hechas + (r.hechas === 1 ? ' domi' : ' domis') + (r.fuera ? ' · 🔴 ' + r.fuera : '') + '</span></li>';
     });
     document.getElementById('days').innerHTML =
       '<div class="overlay" id="days-bg" role="dialog" aria-modal="true" aria-labelledby="days-t"><div class="days-card">' +
@@ -1407,7 +1468,7 @@ header::after { right: 6px; top: 40px; width: 36px; height: 36px; box-shadow: -3
       '<button type="button" class="round" data-act="next-month" aria-label="Mes siguiente"' + (viewMonth >= cur ? ' disabled' : '') + '>&rsaquo;</button></div>' +
       '<div class="month-sum"><div><b>' + md.hechas + '</b><span>Domis</span></div><div><b>' + money(md.total) + '</b><span>Total del mes</span></div><div><b>' + md.dias + '</b><span>Días</span></div></div>' +
       (md.dias ? '<p class="month-avg">Promedio: ' + (Math.round(md.hechas * 10 / md.dias) / 10).toString().replace('.', ',') + ' domis y ' + money(Math.round(md.total / md.dias)) + ' por día</p>' +
-        '<ul class="day-list">' + list + '</ul>'
+        (md.fuera ? '<p class="month-ext">🔴 De otra empresa: <b>' + md.fuera + '</b> ' + (md.fuera === 1 ? 'domi' : 'domis') + '</p>' : '') + '<ul class="day-list">' + list + '</ul>'
         : '<p class="day-empty">Todavía no hay domis en este mes 🌱</p>') +
       '<div class="days-actions"><button type="button" class="btn" data-act="copy-days">Copiar resumen</button>' +
       '<button type="button" class="btn primary" data-act="wa-days">Enviar por WhatsApp</button></div>' +
